@@ -7,6 +7,7 @@ import '../../app.dart';
 import '../../core/di/injection.dart';
 import '../../core/i18n/format.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../data/current_user.dart';
 import '../../data/repositories/record_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -111,7 +112,7 @@ class _TodayPageState extends State<TodayPage> {
         future: _state,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const _TodaySkeleton();
           }
           if (snap.hasError || snap.data == null) {
             return Center(
@@ -126,7 +127,15 @@ class _TodayPageState extends State<TodayPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 4),
+                  Text(
+                    DateFormat.MMMMEEEEd(dateLocale(context))
+                        .format(DateTime.now()),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
                   Center(child: _Ring(
                     info: s.info,
                     periodDay: s.periodDay,
@@ -143,7 +152,7 @@ class _TodayPageState extends State<TodayPage> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(54),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
                       ),
                     ),
                     onPressed: () => RootShell.switchTo(2),
@@ -154,6 +163,13 @@ class _TodayPageState extends State<TodayPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  // 周期摘要：下次经期 / 周期长度 / 本次经期天数。
+                  _CycleSummaryBar(
+                    info: s.info,
+                    cycleLength: s.cycleLength,
+                    periodDays: s.periodLength,
+                  ),
+                  const SizedBox(height: 14),
                   // 选中某天时：在按钮下方显示该天的阶段说明；未选中显示今日阶段提示
                   if (_selected != null)
                     _SelectedDayCard(
@@ -503,38 +519,35 @@ class _RingState extends State<_Ring> {
 
                     // 只响应圆环带内的点击（0.25r ~ 0.70r）
                     if (distToCenter < size * 0.25 ||
-                        distToCenter > size * 0.70) {
+                        distToCenter > size * 0.95) {
                       widget.onSelectedChanged(null);
                       return;
                     }
 
-                    // 算每个 anchor 在圆环上的实际坐标，找距离最近的。
-                    const hitStroke = 44.0;
-                    final ringRadius = (size / 2) - hitStroke / 2;
-                    Offset anchorCoord(_DayAnchor a) {
-                      final angle = a.ratio * 2 * math.pi - math.pi / 2;
-                      return Offset(
-                        center.dx + ringRadius * math.cos(angle),
-                        center.dy + ringRadius * math.sin(angle),
-                      );
-                    }
+                    // 按点击角度映射到最近的一天：锚点虽画在圆环内侧，
+                    // 点击内侧或外侧色带都能选中同一角度的日期。
+                    final angle = math.atan2(
+                      localY - center.dy,
+                      localX - center.dx,
+                    );
+                    var ratio = (angle + math.pi / 2) / (2 * math.pi);
+                    ratio = (ratio % 1 + 1) % 1;
 
-                    double bestDist = double.infinity;
                     _DayAnchor? best;
+                    var bestDelta = double.infinity;
                     for (final a in anchors) {
-                      final c = anchorCoord(a);
-                      final d = math.sqrt(
-                        (localX - c.dx) * (localX - c.dx) +
-                            (localY - c.dy) * (localY - c.dy),
-                      );
-                      if (d < bestDist) {
-                        bestDist = d;
+                      var d = (a.ratio - ratio).abs();
+                      if (d > 0.5) d = 1 - d;
+                      if (d < bestDelta) {
+                        bestDelta = d;
                         best = a;
                       }
                     }
 
-                    const hitThreshold = 22.0; // px（每天一个锚点，间距约 40px 弧长）
-                    if (best != null && bestDist < hitThreshold) {
+                    // 半天以内的角度偏差都算命中所属的那一天。
+                    final hit = best != null &&
+                        bestDelta <= 0.5 / anchors.length;
+                    if (hit) {
                       if (cycle.dateOnly(best.date) == now) {
                         widget.onSelectedChanged(null);
                       } else {
@@ -684,6 +697,9 @@ class _RingPainter extends CustomPainter {
     final ring = Rect.fromCircle(center: center, radius: radius - stroke / 2);
     const startAngle = -math.pi / 2;
 
+    // 锚点 / 关键标记统一画在圆环内侧（靠圆心一侧），不再压在色带中心线上。
+    final markerRadius = radius - stroke - dotRadius - 2;
+
     final trackPaint = Paint()
       ..color = track
       ..strokeWidth = stroke
@@ -759,8 +775,8 @@ class _RingPainter extends CustomPainter {
 
       final angle = ratio * 2 * math.pi + startAngle;
       final dotR = isSelected ? dotRadius + 2 : dotRadius - 1;
-      final dx = center.dx + (radius - stroke / 2) * math.cos(angle);
-      final dy = center.dy + (radius - stroke / 2) * math.sin(angle);
+      final dx = center.dx + markerRadius * math.cos(angle);
+      final dy = center.dy + markerRadius * math.sin(angle);
 
       final markerPaint = Paint()
         ..color = dotColor
@@ -835,8 +851,10 @@ class _RingPainter extends CustomPainter {
     double dotR,
   ) {
     const stroke = 44.0;
-    final dx = center.dx + (ringRadius - stroke / 2) * math.cos(angle);
-    final dy = center.dy + (ringRadius - stroke / 2) * math.sin(angle);
+    // 与锚点一致：画在圆环内侧，并让点外缘与色带内缘留 2px 间距。
+    final markerRadius = ringRadius - stroke - dotR - 2;
+    final dx = center.dx + markerRadius * math.cos(angle);
+    final dy = center.dy + markerRadius * math.sin(angle);
     // 柔光外圈
     canvas.drawCircle(
       Offset(dx, dy),
@@ -877,6 +895,130 @@ class _RingPainter extends CustomPainter {
       selectedRatio != oldDelegate.selectedRatio;
 }
 
+/// 周期摘要条：下次经期 / 周期长度 / 本次经期天数。
+class _CycleSummaryBar extends StatelessWidget {
+  const _CycleSummaryBar({
+    required this.info,
+    required this.cycleLength,
+    required this.periodDays,
+  });
+
+  final TodayInfo info;
+  final int cycleLength;
+  final int periodDays;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final next =
+        DateFormat.MMMd(dateLocale(context)).format(info.nextPeriodStart);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: t.cardTheme.color,
+        borderRadius: BorderRadius.circular(AppRadius.l),
+        border: Border.all(
+          color: t.brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.black.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SummaryCell(
+              label: l10n.summaryNextPeriod,
+              value: next,
+              color: AppColors.danger,
+            ),
+          ),
+          _SummaryDivider(color: t.colorScheme.outlineVariant),
+          Expanded(
+            child: _SummaryCell(
+              label: l10n.summaryCycleLength,
+              value: '$cycleLength',
+              unit: l10n.dayUnit,
+              color: AppColors.brand,
+            ),
+          ),
+          _SummaryDivider(color: t.colorScheme.outlineVariant),
+          Expanded(
+            child: _SummaryCell(
+              label: l10n.summaryPeriodDays,
+              value: periodDays > 0 ? '$periodDays' : '—',
+              unit: periodDays > 0 ? l10n.dayUnit : null,
+              color: AppColors.teal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryDivider extends StatelessWidget {
+  const _SummaryDivider({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 1,
+        height: 28,
+        color: color.withValues(alpha: 0.6),
+      );
+}
+
+class _SummaryCell extends StatelessWidget {
+  const _SummaryCell({
+    required this.label,
+    required this.value,
+    required this.color,
+    this.unit,
+  });
+
+  final String label;
+  final String value;
+  final String? unit;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              value,
+              style: t.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            if (unit != null) ...[
+              const SizedBox(width: 2),
+              Text(
+                unit!,
+                style: t.textTheme.labelSmall
+                    ?.copyWith(color: t.colorScheme.outline),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _PhaseChip extends StatelessWidget {
   const _PhaseChip({required this.info});
 
@@ -891,7 +1033,7 @@ class _PhaseChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.s),
         border: Border.all(color: color.withValues(alpha: borderAlpha)),
       ),
       child: Text(
@@ -1012,7 +1154,7 @@ class _SelectedDayCard extends StatelessWidget {
               ),
               InkWell(
                 onTap: onBack,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.s),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -1085,5 +1227,36 @@ String _phaseDescription(
       final daysToNext =
           info.nextPeriodStart.difference(displayDate).inDays;
       return l10n.phaseDescNormal(daysToNext < 0 ? 0 : daysToNext);
+  }
+}
+
+/// 今日页首屏骨架：圆环 + 主按钮 + 提示卡的占位。
+/// 与真实布局同尺寸，加载完成后不产生跳动。
+class _TodaySkeleton extends StatelessWidget {
+  const _TodaySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonPulse(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 52, 20, 24),
+        child: Column(
+          children: [
+            FractionallySizedBox(
+              widthFactor: 0.85,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: const SkeletonBox(shape: BoxShape.circle),
+              ),
+            ),
+            const SizedBox(height: 28),
+            const SkeletonBox(height: 54, radius: AppRadius.xl),
+            const SizedBox(height: 16),
+            const SkeletonBox(height: 62, radius: AppRadius.l),
+          ],
+        ),
+      ),
+    );
   }
 }

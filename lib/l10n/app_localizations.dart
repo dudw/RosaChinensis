@@ -722,6 +722,42 @@ abstract class AppLocalizations {
   /// **'Log 1–2 complete cycles to see trends'**
   String get statsEmpty;
 
+  /// No description provided for @emptyStatsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No cycle data yet'**
+  String get emptyStatsTitle;
+
+  /// No description provided for @goRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Log now'**
+  String get goRecord;
+
+  /// No description provided for @summaryNextPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Next period'**
+  String get summaryNextPeriod;
+
+  /// No description provided for @summaryCycleLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle length'**
+  String get summaryCycleLength;
+
+  /// No description provided for @summaryPeriodDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Period days'**
+  String get summaryPeriodDays;
+
+  /// No description provided for @moreRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'More records'**
+  String get moreRecords;
+
   /// No description provided for @statsOverview.
   ///
   /// In en, this message translates to:

@@ -24,7 +24,7 @@ void main() {
     addTearDown(db.close);
   });
 
-  testWidgets('启用 4 个类别时跟踪页渲染全部 4 张卡片', (tester) async {
+  testWidgets('启用 4 个类别时跟踪页分组渲染全部 4 张卡片', (tester) async {
     // 拉高测试视口，避免列表懒加载影响卡片计数断言。
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -41,6 +41,12 @@ void main() {
     final sections = find.byWidgetPredicate(
       (w) => w.runtimeType.toString() == '_Section',
     );
+    // 经期 / 症状 / 情绪三个高频类别默认展开。
+    expect(sections, findsNWidgets(3));
+
+    // 展开「更多记录」后，性生活卡片出现（共 4 张）。
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
     expect(sections, findsNWidgets(4));
     expect(tester.takeException(), isNull);
 

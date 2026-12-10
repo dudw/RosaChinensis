@@ -52,6 +52,9 @@ class _TrackPageState extends State<TrackPage> {
   List<CategoryItem> _categories = [];
   Set<DateTime> _recordDates = {};
 
+  /// 「更多记录」折叠区是否展开（性生活 / 指标 / 备注默认收起）。
+  bool _moreExpanded = false;
+
   RecordRepository get _repo => getIt<RecordRepository>();
 
   static const _symptomOptions = ['腹痛', '头痛', '疲劳', '乳房胀痛', '情绪波动', '失眠', '痘痘', '腰痛'];
@@ -342,29 +345,38 @@ class _TrackPageState extends State<TrackPage> {
         children: [
           // 顶部周条：点击可切换日期，左右滑动切换周，有记录的日期带小圆点。
           _WeekStrip(selected: _date, recordDates: _recordDates, onSelect: _setDate),
-          if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  ..._buildCategoryCards(),
-                  const SizedBox(height: 4),
-                  Center(
-                    child: Text(
-                      l10n.autoSaveHint,
-                      style: t.textTheme.labelSmall
-                          ?.copyWith(color: t.colorScheme.outline),
-                    ),
+          // 切换日期时只显示细进度条，保留已录入内容，避免整页闪转圈。
+          SizedBox(
+            height: 2,
+            child: _loading ? const LinearProgressIndicator(minHeight: 2) : null,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                ..._buildCategoryCards(),
+                const SizedBox(height: 4),
+                Center(
+                  child: Text(
+                    l10n.autoSaveHint,
+                    style: t.textTheme.labelSmall
+                        ?.copyWith(color: t.colorScheme.outline),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
+
+  /// 高频类别始终展开，低频类别折叠进「更多记录」。
+  static const _primaryCategories = {
+    TrackCategory.period,
+    TrackCategory.symptoms,
+    TrackCategory.mood,
+  };
 
   /// 按配置顺序构建已启用类别的卡片列表。
   List<Widget> _buildCategoryCards() {
@@ -372,7 +384,6 @@ class _TrackPageState extends State<TrackPage> {
       // 配置未加载完成时，展示全部默认类别。
       return _allCards();
     }
-    final cards = <Widget>[];
     final enabled = _categories.where((c) => c.enabled).toList();
     if (enabled.isEmpty) {
       return [
@@ -385,11 +396,27 @@ class _TrackPageState extends State<TrackPage> {
         ),
       ];
     }
+
+    final primary = <Widget>[];
+    final secondary = <Widget>[];
     for (final item in enabled) {
-      if (cards.isNotEmpty) cards.add(const SizedBox(height: 14));
-      cards.add(_cardForCategory(item.category));
+      final target =
+          _primaryCategories.contains(item.category) ? primary : secondary;
+      if (target.isNotEmpty) target.add(const SizedBox(height: 14));
+      target.add(_cardForCategory(item.category));
     }
-    return cards;
+
+    return [
+      ...primary,
+      if (secondary.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        _MoreSection(
+          expanded: _moreExpanded,
+          onToggle: () => setState(() => _moreExpanded = !_moreExpanded),
+          children: secondary,
+        ),
+      ],
+    ];
   }
 
   Widget _cardForCategory(TrackCategory c) {
@@ -582,7 +609,7 @@ class _DayDot extends StatelessWidget {
 
     return InkWell(
       onTap: isFuture ? null : () => onSelect(d),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.s),
       child: Opacity(
         opacity: isFuture ? 0.35 : 1.0,
         child: Column(
@@ -718,7 +745,17 @@ class _MoodCard extends StatelessWidget {
   final String? selected;
   final ValueChanged<String> onSelect;
 
-  static const _emojis = ['😊', '😐', '😞', '😤', '😰', '🥺', '😴'];
+  /// 情绪图标（顺序与 _moodOptions 一致）。
+  /// 用统一的线性图标替代 emoji，避免各 Android 版本渲染不一致。
+  static const _moodIcons = [
+    Icons.sentiment_very_satisfied_outlined, // 开心
+    Icons.sentiment_satisfied_outlined, // 平静
+    Icons.sentiment_dissatisfied_outlined, // 低落
+    Icons.sentiment_very_dissatisfied_outlined, // 烦躁
+    Icons.psychology_outlined, // 焦虑
+    Icons.favorite_border, // 敏感
+    Icons.battery_1_bar, // 疲劳
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -732,7 +769,7 @@ class _MoodCard extends StatelessWidget {
         children: [
           for (var i = 0; i < options.length; i++)
             _ChipTile(
-              emoji: _emojis[i],
+              icon: _moodIcons[i],
               label: moodLabel(l10n, options[i]),
               selected: selected == options[i],
               color: AppColors.teal,
@@ -808,12 +845,7 @@ class _MetricCard extends StatelessWidget {
               controller: weightCtrl,
               onChanged: (_) => onChanged(),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: l10n.weightKg,
-                border: const OutlineInputBorder(),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              ),
+              decoration: InputDecoration(labelText: l10n.weightKg),
             ),
           ),
           const SizedBox(width: 12),
@@ -822,12 +854,7 @@ class _MetricCard extends StatelessWidget {
               controller: tempCtrl,
               onChanged: (_) => onChanged(),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: l10n.tempC,
-                border: const OutlineInputBorder(),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              ),
+              decoration: InputDecoration(labelText: l10n.tempC),
             ),
           ),
         ],
@@ -852,11 +879,76 @@ class _NoteCard extends StatelessWidget {
         controller: controller,
         onChanged: (_) => onChanged(),
         maxLines: 3,
-        decoration: InputDecoration(
-          hintText: l10n.noteHint,
-          border: const OutlineInputBorder(),
-        ),
+        decoration: InputDecoration(hintText: l10n.noteHint),
       ),
+    );
+  }
+}
+
+/// 「更多记录」折叠区：低频类别（性生活 / 指标 / 备注）默认收起。
+class _MoreSection extends StatelessWidget {
+  const _MoreSection({
+    required this.expanded,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final bool expanded;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: onToggle,
+          borderRadius: BorderRadius.circular(AppRadius.m),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.m),
+              border: Border.all(
+                color: t.brightness == Brightness.dark
+                    ? Colors.white.withValues(alpha: 0.07)
+                    : Colors.black.withValues(alpha: 0.05),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.more_horiz, size: 18, color: t.colorScheme.outline),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(l10n.moreRecords, style: t.textTheme.titleSmall),
+                ),
+                AnimatedRotation(
+                  turns: expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_more,
+                    size: 20,
+                    color: t.colorScheme.outline,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Column(children: children),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }
@@ -940,7 +1032,7 @@ class _IconTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.m),
         child: Container(
           height: 72,
           decoration: BoxDecoration(
@@ -948,7 +1040,7 @@ class _IconTile extends StatelessWidget {
               color: selected ? color : t.colorScheme.outlineVariant,
               width: selected ? 2 : 1,
             ),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.m),
             color: selected ? t.brightness.softBg(color, lightAlpha: 0.12, darkAlpha: 0.22) : null,
             boxShadow: selected ? AppShadows.accent(t.brightness, color) : null,
           ),
@@ -980,13 +1072,13 @@ class _IconTile extends StatelessWidget {
 class _ChipTile extends StatelessWidget {
   const _ChipTile({
     required this.label,
-    this.emoji,
+    this.icon,
     required this.selected,
     required this.color,
     required this.onTap,
   });
   final String label;
-  final String? emoji;
+  final IconData? icon;
   final bool selected;
   final Color color;
   final VoidCallback onTap;
@@ -996,7 +1088,7 @@ class _ChipTile extends StatelessWidget {
     final t = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.l),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -1004,16 +1096,20 @@ class _ChipTile extends StatelessWidget {
             color: selected ? color : t.colorScheme.outlineVariant,
             width: selected ? 1.5 : 1,
           ),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.l),
           color: selected ? t.brightness.softBg(color, lightAlpha: 0.12, darkAlpha: 0.22) : null,
           boxShadow: selected ? AppShadows.accent(t.brightness, color) : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (emoji != null) ...[
-              Text(emoji!, style: const TextStyle(fontSize: 14)),
-              const SizedBox(width: 4),
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? color : t.colorScheme.outline,
+              ),
+              const SizedBox(width: 5),
             ],
             Text(label,
                 style: TextStyle(

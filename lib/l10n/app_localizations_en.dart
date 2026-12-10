@@ -354,6 +354,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statsEmpty => 'Log 1–2 complete cycles to see trends';
 
   @override
+  String get emptyStatsTitle => 'No cycle data yet';
+
+  @override
+  String get goRecord => 'Log now';
+
+  @override
+  String get summaryNextPeriod => 'Next period';
+
+  @override
+  String get summaryCycleLength => 'Cycle length';
+
+  @override
+  String get summaryPeriodDays => 'Period days';
+
+  @override
+  String get moreRecords => 'More records';
+
+  @override
   String get statsOverview => 'Record overview';
 
   @override

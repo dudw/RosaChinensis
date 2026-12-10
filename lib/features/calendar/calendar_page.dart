@@ -7,6 +7,7 @@ import '../../app.dart';
 import '../../core/di/injection.dart';
 import '../../core/i18n/format.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../data/current_user.dart';
 import '../../data/repositories/record_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -46,8 +47,20 @@ class _CalendarPageState extends State<CalendarPage> {
   late final DateTime _anchorMonth;
 
   /// 平均每个月份块高度估算（标题 + 周首 + 日历格 + padding），
-  /// 用于 ScrollController 初始定位和箭头平滑滚动的粗略换算。
+  /// 仅用于 ScrollController 初始定位，实际高度由 [_monthBlockHeight] 计算。
   static const double _kAvgMonthHeight = 390.0;
+
+  /// 当前屏幕宽度下每个月份块的实际高度（统一按 6 行日期格计算）。
+  /// 由 [build] 每帧写入，供 itemExtent 与滚动定位共用。
+  double _monthHeightPx = _kAvgMonthHeight;
+
+  /// 月份块高度 = 标题 48 + 周首行 20 + 6 行日期格。
+  /// 日期格宽度 = (屏宽 - 左右各 12) / 7，高度由 childAspectRatio 1.1 决定。
+  static double _monthBlockHeight(double viewportWidth) {
+    final cellWidth = (viewportWidth - 24) / 7;
+    final cellHeight = cellWidth / 1.1;
+    return 68 + cellHeight * 6;
+  }
 
   /// ScrollController 初始 offset 设在本月（index 0）顶部附近，
   /// 首帧后再用 [_jumpToBottom] 把本月定位到屏幕底部（见 [_initialJump]）。
@@ -206,7 +219,7 @@ class _CalendarPageState extends State<CalendarPage> {
     // 实际每个月高度不同，但滚动时会触发 debounce 重新加载，误差可接受。
     final offset = _scroll.offset;
     final viewportCenter = offset + _scroll.position.viewportDimension / 2;
-    final estimatedIndex = (viewportCenter / _kAvgMonthHeight).round() - kMonthRange;
+    final estimatedIndex = (viewportCenter / _monthHeightPx).round() - kMonthRange;
     return estimatedIndex.clamp(-kMonthRange, kMonthRange);
   }
 
@@ -241,7 +254,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final vh = _scroll.position.viewportDimension;
     // 让 index 月的块底边刚好贴住屏幕底部。
     final targetOffset =
-        (index + kMonthRange) * _kAvgMonthHeight + _kAvgMonthHeight - vh;
+        (index + kMonthRange) * _monthHeightPx + _monthHeightPx - vh;
     final max = _scroll.position.maxScrollExtent;
     final clamped = targetOffset.clamp(0.0, max).toDouble();
     if (animate) {
@@ -305,6 +318,9 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // 每月块高度随屏宽变化，必须与 itemExtent、滚动定位共用同一数值。
+    final monthHeight = _monthBlockHeight(MediaQuery.sizeOf(context).width);
+    _monthHeightPx = monthHeight;
     final centerIndex = _currentCenterIndex();
     final centerMonth = _monthAt(centerIndex);
 
@@ -312,7 +328,7 @@ class _CalendarPageState extends State<CalendarPage> {
       appBar: AppBar(
         title: InkWell(
           onTap: _pickMonth,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Row(
@@ -343,11 +359,11 @@ class _CalendarPageState extends State<CalendarPage> {
         future: _marks,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done && _marksCache == null) {
-            return const Center(child: CircularProgressIndicator());
+            return const _CalendarSkeleton();
           }
           final set = snap.data ?? _marksCache;
           if (set == null) {
-            return const Center(child: CircularProgressIndicator());
+            return const _CalendarSkeleton();
           }
           _marksCache = set;
 
@@ -362,7 +378,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   child: ListView.builder(
                     controller: _scroll,
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemExtent: _kAvgMonthHeight,
+                    itemExtent: monthHeight,
                     itemCount: kMonthRange * 2 + 1,
                     itemBuilder: (context, i) {
                       final index = i - kMonthRange;
@@ -370,7 +386,7 @@ class _CalendarPageState extends State<CalendarPage> {
                         return const SizedBox.shrink();
                       }
                       return SizedBox(
-                        height: _kAvgMonthHeight,
+                        height: monthHeight,
                         child: _MonthBlock(
                           month: _monthAt(index),
                           marks: set.marks,
@@ -394,6 +410,54 @@ class _CalendarPageState extends State<CalendarPage> {
 class _MarkSet {
   const _MarkSet({required this.marks});
   final Map<DateTime, _DayMark> marks;
+}
+
+/// 日历首次加载骨架：标题条 + 周首 + 6 行日期格。
+class _CalendarSkeleton extends StatelessWidget {
+  const _CalendarSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonPulse(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        child: Column(
+          children: [
+            const SkeletonBox(
+              width: 132,
+              height: 24,
+              radius: AppRadius.xs,
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  const Expanded(
+                    child: Center(child: SkeletonBox(width: 14, height: 10)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var row = 0; row < 6; row++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      const Expanded(
+                        child: Center(
+                          child: SkeletonBox(height: 36, radius: AppRadius.s),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MonthBlock extends StatelessWidget {
@@ -421,24 +485,33 @@ class _MonthBlock extends StatelessWidget {
     for (var d = 1; d <= daysInMonth; d++) {
       cells.add(DateTime(month.year, month.month, d));
     }
+    // 各月 4~6 行不等，统一补齐到 6 行（42 格）占位，
+    // 让每个月块高度一致，itemExtent 与滚动定位才能对齐。
+    while (cells.length < 42) {
+      cells.add(null);
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              DateFormat.yMMMM(dateLocale(context)).format(month),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.brand,
-                  ),
-              textAlign: TextAlign.center,
+          SizedBox(
+            height: 48,
+            child: Center(
+              child: Text(
+                DateFormat.yMMMM(dateLocale(context)).format(month),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brand,
+                    ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
-          const _WeekdayHeader(),
+          const SizedBox(height: 20, child: _WeekdayHeader()),
           GridView.count(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -527,24 +600,33 @@ class _DayCell extends StatelessWidget {
         break;
     }
 
-    if (isToday) {
-      // 今天若已是经期等彩色态，仅加 brand 描边；
-      // 否则用 brand 半透明填充，让今日格子更突出。
+    if (selected) {
+      // 选中日期：非经期用 brand 实心填充（与跟踪页周条一致）；
+      // 经期保留红色底（不丢语义），改用白色内描边标识选中。
+      if (m == _Mark.period) {
+        border = Border.all(color: Colors.white, width: 2);
+      } else {
+        bg = AppColors.brand;
+        fg = Colors.white;
+        border = null;
+      }
+    } else if (isToday) {
+      // 今天：仅描边 + 浅底，与「选中」的实心态区分开。
       if (m == _Mark.blank) {
         bg = brightness.softBg(AppColors.brand);
         fg = AppColors.brand;
       }
-      border = Border.all(color: AppColors.brand, width: 1.8);
+      border = Border.all(color: AppColors.brand, width: 1.6);
     }
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.s),
       child: Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.s),
           border: border,
         ),
         alignment: Alignment.center,
@@ -555,7 +637,9 @@ class _DayCell extends StatelessWidget {
               '${date!.day}',
               style: TextStyle(
                 color: fg,
-                fontWeight: isToday || m == _Mark.period ? FontWeight.w700 : null,
+                fontWeight: isToday || selected || m == _Mark.period
+                    ? FontWeight.w700
+                    : null,
               ),
             ),
             if (m == _Mark.period && mark?.flow != null)

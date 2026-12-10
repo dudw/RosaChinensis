@@ -81,8 +81,15 @@ abstract final class AppShadows {
   AppShadows._();
 
   /// 浮起卡片阴影（浅色）。
+  /// 深色下不用彩色柔光（会发脏），改用极轻的黑色投影拉开层级。
   static List<BoxShadow> card(Brightness b) => b == Brightness.dark
-      ? []
+      ? [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ]
       : [
           BoxShadow(
             color: AppColors.brand.withValues(alpha: 0.06),
@@ -92,8 +99,15 @@ abstract final class AppShadows {
         ];
 
   /// 强调元素阴影（如选中态、主按钮）。
+  /// 深色下保留极弱的同色光晕，避免选中态完全失去「浮起」感。
   static List<BoxShadow> accent(Brightness b, Color c) => b == Brightness.dark
-      ? []
+      ? [
+          BoxShadow(
+            color: c.withValues(alpha: 0.16),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ]
       : [
           BoxShadow(
             color: c.withValues(alpha: 0.30),
@@ -170,7 +184,62 @@ abstract final class AppTheme {
       fontFamilyFallback: const ['PingFang SC', 'Noto Sans CJK SC'],
     );
 
+    // 细边框：深色用高光边、浅色用极淡黑边，
+    // 用来替代「深色模式无阴影 → 卡片没有层次」的问题。
+    final hairline = isDark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.05);
+    // 输入框描边比卡片边线稍明显，避免白底输入框落在白卡片上「消失」。
+    final fieldLine = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.09);
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.m),
+      borderSide: BorderSide(color: fieldLine),
+    );
+
+    // 字号沿用 M3 默认阶梯（中文回退字体下不改字号，避免固定高度组件溢出），
+    // 仅统一字重与行高，让标题 / 正文层级更清楚。
+    // 数字统一使用等宽字形（tabular figures）：日期、天数、统计数值对齐，
+    // 无需引入额外字体文件，避免增大安装包。
+    const tabular = [FontFeature.tabularFigures()];
+    final text = base.textTheme.copyWith(
+      displaySmall: base.textTheme.displaySmall?.copyWith(
+        fontWeight: FontWeight.w800,
+        height: 1.1,
+        letterSpacing: -0.5,
+        fontFeatures: tabular,
+      ),
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        height: 1.2,
+        fontFeatures: tabular,
+      ),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+        fontFeatures: tabular,
+      ),
+      titleMedium: base.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        height: 1.3,
+        fontFeatures: tabular,
+      ),
+      titleSmall: base.textTheme.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.45),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
+      bodySmall: base.textTheme.bodySmall?.copyWith(height: 1.4),
+      labelLarge:
+          base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      labelMedium: base.textTheme.labelMedium
+          ?.copyWith(fontWeight: FontWeight.w500, height: 1.2),
+      labelSmall: base.textTheme.labelSmall
+          ?.copyWith(fontWeight: FontWeight.w500, height: 1.2),
+    );
+
     return base.copyWith(
+      textTheme: text,
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 52),
@@ -187,10 +256,53 @@ abstract final class AppTheme {
         shadowColor: AppColors.brand.withValues(alpha: 0.06),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.l),
-          side: BorderSide(
-            color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.05),
-            width: 1,
-          ),
+          side: BorderSide(color: hairline, width: 1),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: isDark ? AppColors.neutralDarkCard : Colors.white,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: fieldBorder,
+        enabledBorder: fieldBorder,
+        focusedBorder: fieldBorder.copyWith(
+          borderSide: BorderSide(color: AppColors.brand, width: 1.6),
+        ),
+        errorBorder: fieldBorder.copyWith(
+          borderSide: BorderSide(color: AppColors.danger, width: 1.2),
+        ),
+        focusedErrorBorder: fieldBorder.copyWith(
+          borderSide: BorderSide(color: AppColors.danger, width: 1.6),
+        ),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          color: isDark ? Colors.white70 : Colors.black54,
+        ),
+        hintStyle: TextStyle(
+          fontSize: 13,
+          color: isDark ? Colors.white38 : Colors.black38,
+        ),
+        floatingLabelStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.brand,
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor:
+            isDark ? AppColors.neutralDarkCard : const Color(0xFF2B2735),
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.m),
+        ),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: isDark ? AppColors.neutralDarkCard : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

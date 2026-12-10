@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动页底色（Android 12+ SplashScreen API 使用） -->
+    <color name="launch_background">#5B4BD6</color>
+</resources>

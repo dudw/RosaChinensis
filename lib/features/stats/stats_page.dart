@@ -1,9 +1,14 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../app.dart';
 import '../../core/di/injection.dart';
 import '../../core/i18n/format.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/skeleton.dart';
 import '../../data/current_user.dart';
 import '../../data/repositories/record_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -108,7 +113,7 @@ class _StatsPageState extends State<StatsPage> {
         future: _body,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const _StatsSkeleton();
           }
           if (snap.hasError) {
             return Center(child: Text(l10n.loadFailed('${snap.error}')));
@@ -129,7 +134,16 @@ class _StatsPageState extends State<StatsPage> {
                 Text(l10n.last6Cycles, style: t.textTheme.titleMedium),
                 const SizedBox(height: 12),
                 if (b.avgCycle == null)
-                  _EmptyHint(text: l10n.statsEmpty)
+                  EmptyState(
+                    icon: Icons.insights_outlined,
+                    title: l10n.emptyStatsTitle,
+                    description: l10n.statsEmpty,
+                    action: FilledButton.tonalIcon(
+                      onPressed: () => RootShell.switchTo(2),
+                      icon: const Icon(Icons.add),
+                      label: Text(l10n.goRecord),
+                    ),
+                  )
                 else ...[
                   Row(
                     children: [
@@ -204,6 +218,52 @@ class _StatsPageState extends State<StatsPage> {
 
   static String _fmt(double? v) =>
       v == null ? '—' : v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+}
+
+/// 统计页首次加载骨架：概览网格 + 指标卡 + 趋势块。
+class _StatsSkeleton extends StatelessWidget {
+  const _StatsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SkeletonPulse(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: const [
+          SkeletonBox(width: 88, height: 18),
+          SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: SkeletonBox(height: 82, radius: AppRadius.l)),
+              SizedBox(width: 12),
+              Expanded(child: SkeletonBox(height: 82, radius: AppRadius.l)),
+            ],
+          ),
+          SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: SkeletonBox(height: 82, radius: AppRadius.l)),
+              SizedBox(width: 12),
+              Expanded(child: SkeletonBox(height: 82, radius: AppRadius.l)),
+            ],
+          ),
+          SizedBox(height: 28),
+          SkeletonBox(width: 88, height: 18),
+          SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: SkeletonBox(height: 86, radius: AppRadius.l)),
+              SizedBox(width: 12),
+              Expanded(child: SkeletonBox(height: 86, radius: AppRadius.l)),
+            ],
+          ),
+          SizedBox(height: 24),
+          SkeletonBox(height: 132, radius: AppRadius.l),
+        ],
+      ),
+    );
+  }
 }
 
 class _EmptyHint extends StatelessWidget {
@@ -472,7 +532,11 @@ class _MetricTrend extends StatelessWidget {
               height: 120,
               width: double.infinity,
               child: CustomPaint(
-                painter: _LinePainter(points: points, color: color),
+                painter: _LinePainter(
+                  points: points,
+                  color: color,
+                  labelColor: t.colorScheme.outline,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -492,11 +556,16 @@ class _MetricTrend extends StatelessWidget {
   static String _trim1(double v) => v.toStringAsFixed(1);
 }
 
-/// 折线图 painter（体重 / 体温）。
+/// 折线图 painter（体重 / 体温）：左侧刻度 + 参考线 + 折线填充。
 class _LinePainter extends CustomPainter {
-  const _LinePainter({required this.points, required this.color});
+  const _LinePainter({
+    required this.points,
+    required this.color,
+    required this.labelColor,
+  });
   final List<MetricPoint> points;
   final Color color;
+  final Color labelColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -508,17 +577,39 @@ class _LinePainter extends CustomPainter {
       min -= 1;
       max += 1;
     }
-    final dx = points.length == 1 ? 0.0 : size.width / (points.length - 1);
-    double yOf(double v) => size.height - (v - min) / (max - min) * size.height;
 
-    // 水平网格线（min / 中值 / max）
+    // 左侧留出刻度文字的位置，绘图区右移；上下留白避免标签被裁切。
+    const labelWidth = 38.0;
+    const topPad = 6.0;
+    final chartWidth = size.width - labelWidth;
+    final chartHeight = size.height - topPad * 2;
+    if (chartWidth <= 0 || chartHeight <= 0) return;
+
+    final dx = points.length == 1 ? 0.0 : chartWidth / (points.length - 1);
+    double yOf(double v) =>
+        topPad + chartHeight - (v - min) / (max - min) * chartHeight;
+
+    // 参考线（max / 中值 / min）+ 左侧数值刻度
     final gridPaint = Paint()
       ..color = Colors.grey.withValues(alpha: 0.18)
       ..strokeWidth = 1;
-    for (final frac in [0.0, 0.5, 1.0]) {
-      final y = size.height * frac;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+
+    void drawGuide(double value) {
+      final y = yOf(value);
+      canvas.drawLine(Offset(labelWidth, y), Offset(size.width, y), gridPaint);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: value.toStringAsFixed(1),
+          style: TextStyle(fontSize: 10, color: labelColor),
+        ),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(labelWidth - tp.width - 6, y - tp.height / 2));
     }
+
+    drawGuide(max);
+    drawGuide((min + max) / 2);
+    drawGuide(min);
 
     // 折线
     final linePaint = Paint()
@@ -529,7 +620,7 @@ class _LinePainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     final path = Path();
     for (var i = 0; i < points.length; i++) {
-      final x = i * dx;
+      final x = labelWidth + i * dx;
       final y = yOf(points[i].value);
       if (i == 0) {
         path.moveTo(x, y);
@@ -541,7 +632,7 @@ class _LinePainter extends CustomPainter {
     // 渐变填充区（折线下方 → 透明）
     final fillPath = Path()..addPath(path, Offset.zero);
     fillPath.lineTo(size.width, size.height);
-    fillPath.lineTo(0, size.height);
+    fillPath.lineTo(labelWidth, size.height);
     fillPath.close();
     final fillPaint = Paint()
       ..shader = AppGradients.chartFill(color)
@@ -554,7 +645,7 @@ class _LinePainter extends CustomPainter {
     // 数据点
     final dotPaint = Paint()..color = color;
     for (var i = 0; i < points.length; i++) {
-      final c = Offset(i * dx, yOf(points[i].value));
+      final c = Offset(labelWidth + i * dx, yOf(points[i].value));
       // 柔光外圈
       canvas.drawCircle(
         c,
@@ -570,7 +661,9 @@ class _LinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LinePainter old) =>
-      old.points != points || old.color != color;
+      old.points != points ||
+      old.color != color ||
+      old.labelColor != labelColor;
 }
 
 class _TrendBars extends StatelessWidget {

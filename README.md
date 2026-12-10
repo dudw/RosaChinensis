@@ -82,7 +82,7 @@ drift 表（`schemaVersion` 见 [app_database.dart](lib/core/db/app_database.dar
 
 ## 快速开始
 
-前置要求：安装 [Flutter SDK](https://docs.flutter.dev/get-started/install)（3.47+，含 Dart SDK `^3.13.0`）。
+前置要求：安装 [Flutter SDK](https://docs.flutter.dev/get-started/install)（3.50+，含 Dart SDK `^3.14.0`）。
 
 ```bash
 # 1. 安装依赖

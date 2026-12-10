@@ -340,6 +340,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statsEmpty => '记录 1~2 个完整周期后可查看趋势';
 
   @override
+  String get emptyStatsTitle => '还没有周期数据';
+
+  @override
+  String get goRecord => '去记录';
+
+  @override
+  String get summaryNextPeriod => '下次经期';
+
+  @override
+  String get summaryCycleLength => '周期长度';
+
+  @override
+  String get summaryPeriodDays => '本次经期';
+
+  @override
+  String get moreRecords => '更多记录';
+
+  @override
   String get statsOverview => '记录概览';
 
   @override

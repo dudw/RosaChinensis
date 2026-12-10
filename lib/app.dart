@@ -83,9 +83,19 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
+class _RootShellState extends State<RootShell>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _index = 0;
   DateTime? _lastBackPressed;
+
+  /// tab 切换淡入：IndexedStack 保留各页状态，只补一层透明度过渡。
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _fadeOpacity =
+      _fade.drive(Tween<double>(begin: 0.45, end: 1.0));
 
   @override
   void initState() {
@@ -101,6 +111,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     RootShell._switch = null;
+    _fade.dispose();
     super.dispose();
   }
 
@@ -113,10 +124,16 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     }
   }
 
-  void _onTab(int i) => setState(() => _index = i);
+  void _onTab(int i) {
+    if (i == _index) return;
+    setState(() => _index = i);
+    _fade.forward(from: 0);
+  }
 
   void _switchTo(int i) {
-    if (mounted) setState(() => _index = i);
+    if (!mounted || i == _index) return;
+    setState(() => _index = i);
+    _fade.forward(from: 0);
   }
 
   /// 返回键处理：非「今日」页先切回今日；「今日」页 2 秒内连按两次则退出。
@@ -157,7 +174,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
         _handleBack();
       },
       child: Scaffold(
-        body: IndexedStack(index: _index, children: pages),
+        body: FadeTransition(
+          opacity: _fadeOpacity,
+          child: IndexedStack(index: _index, children: pages),
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: _onTab,
