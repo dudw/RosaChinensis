@@ -369,9 +369,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summaryPeriodDays => 'Period days';
 
   @override
-  String get moreRecords => 'More records';
-
-  @override
   String get statsOverview => 'Record overview';
 
   @override

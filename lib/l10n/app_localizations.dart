@@ -752,12 +752,6 @@ abstract class AppLocalizations {
   /// **'Period days'**
   String get summaryPeriodDays;
 
-  /// No description provided for @moreRecords.
-  ///
-  /// In en, this message translates to:
-  /// **'More records'**
-  String get moreRecords;
-
   /// No description provided for @statsOverview.
   ///
   /// In en, this message translates to:

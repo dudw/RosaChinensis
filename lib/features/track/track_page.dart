@@ -52,9 +52,6 @@ class _TrackPageState extends State<TrackPage> {
   List<CategoryItem> _categories = [];
   Set<DateTime> _recordDates = {};
 
-  /// 「更多记录」折叠区是否展开（性生活 / 指标 / 备注默认收起）。
-  bool _moreExpanded = false;
-
   RecordRepository get _repo => getIt<RecordRepository>();
 
   static const _symptomOptions = ['腹痛', '头痛', '疲劳', '乳房胀痛', '情绪波动', '失眠', '痘痘', '腰痛'];
@@ -371,14 +368,7 @@ class _TrackPageState extends State<TrackPage> {
     );
   }
 
-  /// 高频类别始终展开，低频类别折叠进「更多记录」。
-  static const _primaryCategories = {
-    TrackCategory.period,
-    TrackCategory.symptoms,
-    TrackCategory.mood,
-  };
-
-  /// 按配置顺序构建已启用类别的卡片列表。
+  /// 按配置顺序构建已启用类别的卡片列表（全部直接展示，不折叠）。
   List<Widget> _buildCategoryCards() {
     if (_categories.isEmpty) {
       // 配置未加载完成时，展示全部默认类别。
@@ -397,26 +387,12 @@ class _TrackPageState extends State<TrackPage> {
       ];
     }
 
-    final primary = <Widget>[];
-    final secondary = <Widget>[];
+    final cards = <Widget>[];
     for (final item in enabled) {
-      final target =
-          _primaryCategories.contains(item.category) ? primary : secondary;
-      if (target.isNotEmpty) target.add(const SizedBox(height: 14));
-      target.add(_cardForCategory(item.category));
+      if (cards.isNotEmpty) cards.add(const SizedBox(height: 14));
+      cards.add(_cardForCategory(item.category));
     }
-
-    return [
-      ...primary,
-      if (secondary.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        _MoreSection(
-          expanded: _moreExpanded,
-          onToggle: () => setState(() => _moreExpanded = !_moreExpanded),
-          children: secondary,
-        ),
-      ],
-    ];
+    return cards;
   }
 
   Widget _cardForCategory(TrackCategory c) {
@@ -881,74 +857,6 @@ class _NoteCard extends StatelessWidget {
         maxLines: 3,
         decoration: InputDecoration(hintText: l10n.noteHint),
       ),
-    );
-  }
-}
-
-/// 「更多记录」折叠区：低频类别（性生活 / 指标 / 备注）默认收起。
-class _MoreSection extends StatelessWidget {
-  const _MoreSection({
-    required this.expanded,
-    required this.onToggle,
-    required this.children,
-  });
-
-  final bool expanded;
-  final VoidCallback onToggle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: onToggle,
-          borderRadius: BorderRadius.circular(AppRadius.m),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.m),
-              border: Border.all(
-                color: t.brightness == Brightness.dark
-                    ? Colors.white.withValues(alpha: 0.07)
-                    : Colors.black.withValues(alpha: 0.05),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.more_horiz, size: 18, color: t.colorScheme.outline),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(l10n.moreRecords, style: t.textTheme.titleSmall),
-                ),
-                AnimatedRotation(
-                  turns: expanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: Icon(
-                    Icons.expand_more,
-                    size: 20,
-                    color: t.colorScheme.outline,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: expanded
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Column(children: children),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-      ],
     );
   }
 }

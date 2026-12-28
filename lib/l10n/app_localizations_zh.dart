@@ -355,9 +355,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get summaryPeriodDays => '本次经期';
 
   @override
-  String get moreRecords => '更多记录';
-
-  @override
   String get statsOverview => '记录概览';
 
   @override
